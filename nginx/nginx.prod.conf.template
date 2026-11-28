@@ -74,6 +74,11 @@ server {
         proxy_send_timeout 86400;
     }
 
+    # 指标接口仅允许容器内 Prometheus 抓取，公网访问直接返回 404
+    location = /api/chat/metrics/ {
+        return 404;
+    }
+
     # 其余请求转发到 HTTP API 服务
     location / {
         proxy_pass http://http_backend;

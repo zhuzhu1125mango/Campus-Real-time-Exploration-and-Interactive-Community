@@ -15,7 +15,7 @@ class WebSocketMessageService:
             return False
 
         try:
-            message_data = self._build_message_data(sender, receiver, message)
+            message_data = self.build_message_data(sender, receiver, message)
             room_group_name = self._get_room_group_name(sender, receiver)
 
             async_to_sync(channel_layer.group_send)(
@@ -61,8 +61,8 @@ class WebSocketMessageService:
             logger.error(f"WebSocket 撤回事件发送失败: {str(e)}")
             return False
 
-    def _build_message_data(self, sender, receiver, message):
-        sender_avatar = self._get_avatar_url(sender)
+    def build_message_data(self, sender, receiver, message):
+        sender_avatar = self.get_avatar_url(sender)
 
         return {
             'id': message.id,
@@ -80,7 +80,7 @@ class WebSocketMessageService:
         user_ids = sorted([str(sender.id), str(receiver.id)])
         return f"private_{user_ids[0]}_{user_ids[1]}"
 
-    def _get_avatar_url(self, user):
+    def get_avatar_url(self, user):
         if hasattr(user, 'avatar') and user.avatar:
             try:
                 return user.avatar.url

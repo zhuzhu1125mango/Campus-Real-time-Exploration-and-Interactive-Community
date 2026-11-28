@@ -14,6 +14,9 @@ from .models import ChatMessage
 from .serializers import ChatMessageSerializer
 from users.permissions import IsOwnerOrAdmin
 from django.conf import settings
+from django.http import HttpResponse
+
+from . import metrics
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
@@ -102,6 +105,19 @@ presence = RecentActivePresence()
 def health(request):
     """健康检查API端点"""
     return Response({"status": "ok"})
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def ws_metrics(request):
+    """以 Prometheus 文本格式暴露 WebSocket 运行指标。
+
+    仅由 Prometheus 在容器网络内抓取，公网入口在 nginx 中屏蔽该路径。
+    """
+    return HttpResponse(
+        metrics.render_metrics(),
+        content_type='text/plain; version=0.0.4; charset=utf-8',
+    )
 
 class RecentMessagesPagination(PageNumberPagination):
     page_size = 50

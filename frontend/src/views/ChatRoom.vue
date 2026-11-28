@@ -245,6 +245,13 @@ const connectWebSocket = async () => {
           }
         } else if (data.type === 'welcome') {
           onlineCount.value = data.online_users?.count || 0
+        } else if (data.type === 'offline_replay') {
+          // 重连后的离线补推摘要：提示未读通知与私信数量
+          const notificationCount = Number(data.notification_count) || 0
+          const messageCount = Number(data.unread_message_count) || 0
+          if (notificationCount || messageCount) {
+            ElMessage.info(`您有 ${notificationCount} 条未读通知、${messageCount} 条未读私信`)
+          }
         } else if (data.type === 'heartbeat_response') {
           // 忽略心跳响应
         } else if (data.type === 'error') {

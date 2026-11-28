@@ -355,6 +355,16 @@ const handleSocketMessage = (data) => {
     onlineCount.value = data.count || 0
   } else if (data.type === 'welcome') {
     onlineCount.value = data.online_users?.count || 0
+  } else if (data.type === 'offline_replay') {
+    // 重连后的离线补推摘要：提示未读通知与私信数量
+    const notificationCount = Number(data.notification_count) || 0
+    const messageCount = Number(data.unread_message_count) || 0
+    if (notificationCount || messageCount) {
+      uni.showToast({
+        title: `${notificationCount} 条未读通知、${messageCount} 条未读私信`,
+        icon: 'none'
+      })
+    }
   } else if (data.type === 'heartbeat_response') {
     // 忽略
   } else if (data.type === 'typing') {

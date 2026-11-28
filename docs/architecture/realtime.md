@@ -60,6 +60,7 @@ AccessToken(token) → user_id → User.objects.get
 |---|---|---|
 | `auth_success` | 认证通过 | `user.id`、`user.username` |
 | `unread_notifications` | 连接时 | `count` |
+| `offline_replay` | 连接时（离线补推） | `notification_count`、`unread_message_count`、`notifications`、`conversations` |
 | `welcome` | 连接时 | `online_users.count`、`metric=recently_active` |
 | `online_users` | 人数变化 | `count`、`time` |
 | `chat_message` | 广播 | `message`、`username`、`user_id`、`avatar`、`time` |
@@ -154,6 +155,16 @@ room_group_name = f"private_{user_ids[0]}_{user_ids[1]}"
 }
 ```
 
+连接成功后若存在该联系人发来的未读私信，会立即补推：
+
+```json
+{
+  "type": "offline_messages",
+  "count": 2,
+  "messages": []
+}
+```
+
 ## 6. 在线人数
 
 `chat/views.py` 的 `RecentActivePresence`：
@@ -195,4 +206,5 @@ Notification.post_save
 - 生产多副本共享 Redis Channel Layer，可水平扩容。
 - 私聊要求好友关系，避免陌生人骚扰。
 - 单条消息 1000 字符上限；如需富文本/图片，应扩展消息模型与清洗规则。
-- 当前未实现消息撤回、输入中状态、离线消息补推。
+- 已实现消息撤回、输入中状态与离线消息补推；补推不自动标记已读，
+  由客户端按消息 `id` 去重合并。

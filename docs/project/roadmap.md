@@ -45,9 +45,9 @@
 
 - [x] 消息撤回（REST + WebSocket `message_recalled`）
 - [x] 输入中状态（公共聊天室与私信）
-- [ ] 离线消息补推
+- [x] 离线消息补推
 - [x] 公共聊天室敏感词过滤（`core/sensitive_filter.py`）
-- [ ] WebSocket 连接指标与告警
+- [x] WebSocket 连接指标与告警
 
 ### 3.2 学习
 

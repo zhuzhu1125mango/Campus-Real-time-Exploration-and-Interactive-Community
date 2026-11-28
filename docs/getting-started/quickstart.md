@@ -128,7 +128,7 @@ const ws = new WebSocket('ws://localhost:8000/ws/chat/public/', ['jwt', '<access
 ws.onmessage = e => console.log(JSON.parse(e.data))
 ```
 
-预期先收到 `auth_success`、`unread_notifications`、`welcome` 等消息。
+预期先收到 `auth_success`、`unread_notifications`、`offline_replay`、`welcome` 等消息。
 
 ### 6.4 验证异步任务
 

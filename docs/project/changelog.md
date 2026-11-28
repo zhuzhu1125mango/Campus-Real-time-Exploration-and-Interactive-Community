@@ -112,6 +112,15 @@
 - 安全：新增上传文件病毒扫描（ClamAV，`--profile security`），覆盖头像、富文本图片、论坛附件、课程封面与资源文件，默认关闭、启用后 fail-closed。
 - 存储：支持对象存储（S3 兼容：阿里云 OSS / 腾讯云 COS / MinIO），通过 `STORAGE_BACKEND=s3` 切换，默认仍为本地 media。
 
+### Added（2026-11-27）
+
+- 实时通信：新增 WebSocket 运行指标（连接/断开/活跃连接、公共与私聊消息、认证失败），
+  由 `/api/chat/metrics/` 以 Prometheus 文本格式暴露，多副本通过 Redis 缓存汇总。
+- 监控：新增 `django-ws-metrics` 抓取任务与 `WebSocketMetricsMissing`、
+  `WebSocketNoActiveConnections`、`WebSocketAuthFailureRateHigh` 告警；nginx 屏蔽指标路径。
+- 实时通信：重连时补推离线消息。公共聊天室下发 `offline_replay`（未读通知/私信摘要），
+  私聊下发 `offline_messages`（该联系人未读私信），H5 与小程序按 `id` 去重合并。
+
 ### 已知问题
 
 - 部分 app 测试为空。

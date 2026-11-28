@@ -325,6 +325,13 @@ const initWebSocket = () => {
       const data = JSON.parse(res.data)
       if (data.type === 'private_message') {
         handlePrivateMessage(data)
+      } else if (data.type === 'offline_messages') {
+        // 重连后补推该联系人的未读消息，handlePrivateMessage 内部按 id 去重
+        const offlineList = Array.isArray(data.messages) ? data.messages : []
+        offlineList.forEach(item => handlePrivateMessage(item))
+        if (offlineList.length) {
+          console.log(`补推 ${offlineList.length} 条离线消息`)
+        }
       } else if (data.type === 'private_chat_ready') {
         console.log('私聊频道就绪:', data.message)
       } else if (data.type === 'heartbeat_response') {
@@ -421,13 +428,17 @@ const handlePrivateMessage = (data) => {
     created_at: data.created_at || new Date().toISOString()
   }
 
-  // 检查是否是当前用户的临时消息，如果是则替换
+  // 检查是否已存在（按 id 去重，离线补推可能与历史消息重复）
   const existingIndex = messages.value.findIndex(msg =>
-    msg.isTemp && msg.sender?.id === senderId && msg.content === newMessage.content
+    String(msg.id) === String(newMessage.id) ||
+    (msg.isTemp && msg.sender?.id === senderId && msg.content === newMessage.content)
   )
 
   if (existingIndex !== -1) {
-    messages.value[existingIndex] = newMessage
+    // 临时消息用真实消息替换；已存在的真实消息直接跳过
+    if (messages.value[existingIndex].isTemp) {
+      messages.value[existingIndex] = newMessage
+    }
   } else {
     messages.value.push(newMessage)
     scrollToBottom()

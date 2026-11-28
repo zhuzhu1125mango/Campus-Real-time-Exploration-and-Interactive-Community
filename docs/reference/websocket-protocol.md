@@ -78,6 +78,7 @@ ws://host/ws/chat/public/?token=<access_token>
 |---|---|---|
 | `auth_success` | `message`、`user{id,username}` | 认证通过 |
 | `unread_notifications` | `count` | 连接时/未读数变化 |
+| `offline_replay` | `notification_count`、`unread_message_count`、`notifications[]`、`conversations[]` | 连接时补推离线摘要 |
 | `welcome` | `message`、`time`、`online_users{count,metric}` | 连接成功 |
 | `online_users` | `count`、`time` | 人数变化 |
 | `chat_message` | `message`、`username`、`user_id`、`avatar`、`time` | 收到广播 |
@@ -130,6 +131,7 @@ ws://host/ws/chat/public/?token=<access_token>
 | `type` | 字段 | 触发 |
 |---|---|---|
 | `private_chat_ready` | `message`、`target_user_id`、`time` | 连接成功 |
+| `offline_messages` | `count`、`messages[]` | 连接时补推该联系人的未读私信 |
 | `private_message` | `id`、`content`、`sender_id`、`sender_username`、`sender_avatar`、`receiver_id`、`receiver_username`、`is_read`、`is_recalled`、`recalled_at`、`created_at` | 收到消息 |
 | `typing` | `user_id`、`username`、`room`、`time` | 对方正在输入 |
 | `message_recalled` | `message_id`、`sender_id`、`recalled_at`、`time` | 消息被撤回 |
@@ -161,6 +163,13 @@ ws://host/ws/chat/public/?token=<access_token>
 - 连接、心跳、发消息都会刷新
 - 统计时自动清理过期成员
 - Redis 不可用时回退进程内字典（仅单进程准确）
+
+### 运行指标
+
+消费者将连接数、断开数、活跃连接、公共/私聊消息数与认证失败数写入
+Django 缓存（生产为 Redis，多副本共享），由 `GET /api/chat/metrics/`
+以 Prometheus 文本格式暴露，指标前缀 `campus_ws_`。该路径在公网 nginx
+中直接返回 404，仅容器内 Prometheus 抓取。
 
 ## 8. 关闭码
 

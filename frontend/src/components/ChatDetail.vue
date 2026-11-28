@@ -554,6 +554,13 @@ const connectWebSocket = async () => {
 
         if (data.type === 'private_message') {
           handlePrivateMessage(data)
+        } else if (data.type === 'offline_messages') {
+          // 重连后补推该联系人的未读消息，handlePrivateMessage 内部按 id 去重
+          const offlineList: WebSocketPrivateMessage[] = Array.isArray(data.messages) ? data.messages : []
+          offlineList.forEach(item => handlePrivateMessage(item))
+          if (offlineList.length) {
+            logger.log(`[ChatDetail] 补推 ${offlineList.length} 条离线消息`)
+          }
         } else if (data.type === 'typing') {
           handleTypingEvent(data)
         } else if (data.type === 'message_recalled') {

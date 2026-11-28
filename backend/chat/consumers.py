@@ -14,6 +14,8 @@ from notifications.notification_sender import send_notification_to_user
 from friendships.models import Friend
 from private_messages.models import Message
 from .views import presence
+from . import metrics
+from .offline import build_offline_payload, build_pending_messages
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
@@ -58,6 +60,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
         # 公共聊天室要求用户必须登录
         if not self.user.is_authenticated:
             logger.warning("未认证用户尝试连接公共聊天室，拒绝连接")
+            await sync_to_async(metrics.record_auth_failure)()
             await self.close(code=4001)
             return
 
@@ -79,6 +82,8 @@ class ChatConsumer(AsyncWebsocketConsumer):
         # 接受连接；若客户端声明了 jwt 子协议则选择该子协议
         subprotocol = self._select_subprotocol()
         await self.accept(subprotocol=subprotocol)
+        self.metrics_registered = True
+        await sync_to_async(metrics.record_connection)()
         
         if self.user.is_authenticated:
             logger.info(f"已认证用户已连接: {self.user.username} (ID: {self.user.id})")
@@ -98,6 +103,12 @@ class ChatConsumer(AsyncWebsocketConsumer):
             await self.send(text_data=json.dumps({
                 'type': 'unread_notifications',
                 'count': unread_count
+            }))
+            # 离线补推：未读通知与未读私信摘要
+            offline_payload = await sync_to_async(build_offline_payload)(self.user)
+            await self.send(text_data=json.dumps({
+                'type': 'offline_replay',
+                **offline_payload
             }))
         else:
             logger.info(f"未认证用户已连接: {self.channel_name}")
@@ -132,6 +143,10 @@ class ChatConsumer(AsyncWebsocketConsumer):
 
     async def disconnect(self, close_code):
         logger.info(f"断开WebSocket连接: {self.channel_name}, 代码: {close_code}")
+
+        if getattr(self, 'metrics_registered', False):
+            self.metrics_registered = False
+            await sync_to_async(metrics.record_disconnection)()
 
         # 基于"最近活跃"统计，断开时不立即移除用户；
         # 用户会在 WINDOW_SECONDS 窗口过期后自动从在线统计中下线。
@@ -282,6 +297,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
                     }
                 )
                 logger.info("消息广播完成")
+                await sync_to_async(metrics.record_message)()
                 
                 # 确认消息已收到
                 await self.send(text_data=json.dumps({
@@ -443,6 +459,7 @@ class PrivateChatConsumer(AsyncWebsocketConsumer):
         
         if not self.user.is_authenticated:
             logger.warning("未认证用户尝试连接私聊")
+            await sync_to_async(metrics.record_auth_failure)()
             await self.close(code=4001)
             return
             
@@ -479,6 +496,8 @@ class PrivateChatConsumer(AsyncWebsocketConsumer):
         # 接受连接；若客户端声明了 jwt 子协议则选择该子协议
         subprotocol = self._select_subprotocol()
         await self.accept(subprotocol=subprotocol)
+        self.metrics_registered = True
+        await sync_to_async(metrics.record_connection)()
         logger.info(f"私聊连接已接受: 用户 {self.user.username} (ID: {self.user.id}) 与用户 {self.target_user_id}")
         
         await self.send(text_data=json.dumps({
@@ -488,8 +507,21 @@ class PrivateChatConsumer(AsyncWebsocketConsumer):
             'time': datetime.now().isoformat()
         }))
 
+        # 离线补推：该联系人尚未读取的消息
+        pending_messages = await sync_to_async(build_pending_messages)(self.user, self.target_user)
+        if pending_messages:
+            await self.send(text_data=json.dumps({
+                'type': 'offline_messages',
+                'count': len(pending_messages),
+                'messages': pending_messages
+            }))
+
     async def disconnect(self, close_code):
         logger.info(f"私聊WebSocket断开连接: {self.channel_name}, 代码: {close_code}")
+
+        if getattr(self, 'metrics_registered', False):
+            self.metrics_registered = False
+            await sync_to_async(metrics.record_disconnection)()
         
         if hasattr(self, 'room_group_name'):
             await self.channel_layer.group_discard(
@@ -558,6 +590,7 @@ class PrivateChatConsumer(AsyncWebsocketConsumer):
                     receiver=self.target_user,
                     content=content
                 )
+                await sync_to_async(metrics.record_message)(True)
 
                 avatar = None
                 if hasattr(self.user, 'avatar') and self.user.avatar:

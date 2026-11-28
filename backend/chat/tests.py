@@ -2,6 +2,7 @@ import time
 
 from channels.db import database_sync_to_async
 from channels.testing.websocket import WebsocketCommunicator
+from django.core.cache import cache
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.contrib.auth import get_user_model
 from rest_framework import status
@@ -9,10 +10,22 @@ from rest_framework.test import APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from config.asgi import application
+from chat import metrics
 from chat.models import ChatMessage
+from chat.offline import build_offline_payload, build_pending_messages
 from chat.views import RecentActivePresence, presence
+from notifications.models import Notification
+from private_messages.models import Message
 
 User = get_user_model()
+
+# 指标相关测试使用进程内缓存，避免依赖 Redis
+LOCMEM_CACHE_SETTINGS = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+        'LOCATION': 'ws-metrics-tests',
+    }
+}
 
 
 # 测试期间关闭 DRF 限流，避免并发或重复请求因限流出现非预期失败
@@ -372,3 +385,137 @@ class OnlineUsersAPITests(ChatAPITestBase):
         self.assertEqual(response.data['metric'], 'recently_active')
         self.assertIn('window_seconds', response.data)
         self.assertEqual(response.data['window_seconds'], presence.WINDOW_SECONDS)
+
+
+@override_settings(CACHES=LOCMEM_CACHE_SETTINGS)
+class WebSocketMetricsTests(TestCase):
+    """WebSocket 运行指标计数与文本格式测试"""
+
+    def setUp(self):
+        cache.clear()
+
+    def test_record_connection_and_disconnection(self):
+        """连接应增加累计与活跃连接数，断开应减少活跃连接数。"""
+        metrics.record_connection()
+        metrics.record_connection()
+        text = metrics.render_metrics()
+        self.assertIn('campus_ws_connections_total 2', text)
+        self.assertIn('campus_ws_active_connections 2', text)
+
+        metrics.record_disconnection()
+        self.assertIn('campus_ws_active_connections 1', metrics.render_metrics())
+
+    def test_active_connections_never_negative(self):
+        """未连接就断开时活跃连接数不应为负数。"""
+        metrics.record_disconnection()
+        self.assertIn('campus_ws_active_connections 0', metrics.render_metrics())
+
+    def test_record_message_counts(self):
+        """公共聊天与私聊消息分别计数。"""
+        metrics.record_message()
+        metrics.record_message(private=True)
+        text = metrics.render_metrics()
+        self.assertIn('campus_ws_messages_total 1', text)
+        self.assertIn('campus_ws_private_messages_total 1', text)
+
+    def test_record_auth_failure(self):
+        """认证失败计数应递增。"""
+        metrics.record_auth_failure()
+        self.assertIn('campus_ws_auth_failures_total 1', metrics.render_metrics())
+
+    def test_render_metrics_prometheus_format(self):
+        """输出应包含 HELP/TYPE 头且以换行结尾。"""
+        text = metrics.render_metrics()
+        self.assertIn('# HELP campus_ws_active_connections', text)
+        self.assertIn('# TYPE campus_ws_active_connections gauge', text)
+        self.assertTrue(text.endswith('\n'))
+
+
+@override_settings(CACHES=LOCMEM_CACHE_SETTINGS)
+class MetricsEndpointTests(ChatAPITestBase):
+    """指标接口测试"""
+
+    def setUp(self):
+        super().setUp()
+        cache.clear()
+
+    def test_metrics_endpoint_returns_prometheus_text(self):
+        """GET /api/chat/metrics/ 应无需登录即可返回 Prometheus 文本。"""
+        metrics.record_connection()
+
+        response = self.client.get('/api/chat/metrics/')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn('text/plain', response['Content-Type'])
+        body = response.content.decode()
+        self.assertIn('campus_ws_active_connections 1', body)
+
+
+class OfflineReplayTests(TestCase):
+    """离线消息补推数据构建测试"""
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username='offline_receiver',
+            password='TestPass123!',
+            email='offline_receiver@example.com',
+        )
+        self.peer = User.objects.create_user(
+            username='offline_sender',
+            password='TestPass123!',
+            email='offline_sender@example.com',
+        )
+
+    def test_build_offline_payload_includes_unread_notifications(self):
+        """补推载荷只包含未读通知，并附带发送者用户名。"""
+        Notification.objects.create(
+            recipient=self.user,
+            sender=self.peer,
+            notification_type='message',
+            title='新私信',
+            content='hello',
+            url='/chat/1',
+        )
+        Notification.objects.create(
+            recipient=self.user,
+            notification_type='system',
+            title='系统通知',
+            content='notice',
+            is_read=True,
+        )
+
+        payload = build_offline_payload(self.user)
+
+        self.assertEqual(payload['notification_count'], 1)
+        self.assertEqual(len(payload['notifications']), 1)
+        self.assertEqual(payload['notifications'][0]['title'], '新私信')
+        self.assertEqual(payload['notifications'][0]['sender_username'], self.peer.username)
+
+    def test_build_offline_payload_groups_unread_messages_by_sender(self):
+        """未读私信按发送者聚合成会话摘要。"""
+        Message.objects.create(sender=self.peer, receiver=self.user, content='第一条')
+        Message.objects.create(sender=self.peer, receiver=self.user, content='第二条')
+        Message.objects.create(sender=self.peer, receiver=self.user, content='已读', is_read=True)
+
+        payload = build_offline_payload(self.user)
+
+        self.assertEqual(payload['unread_message_count'], 2)
+        self.assertEqual(len(payload['conversations']), 1)
+        conversation = payload['conversations'][0]
+        self.assertEqual(conversation['sender_id'], self.peer.id)
+        self.assertEqual(conversation['username'], self.peer.username)
+        self.assertEqual(conversation['unread_count'], 2)
+
+    def test_build_pending_messages_returns_unread_in_order(self):
+        """补推私信只包含对方发来的未读消息，且按时间正序。"""
+        first = Message.objects.create(sender=self.peer, receiver=self.user, content='较早')
+        second = Message.objects.create(sender=self.peer, receiver=self.user, content='较晚')
+        Message.objects.create(sender=self.peer, receiver=self.user, content='已读', is_read=True)
+        Message.objects.create(sender=self.user, receiver=self.peer, content='我发的')
+
+        pending = build_pending_messages(self.user, self.peer)
+
+        self.assertEqual([item['id'] for item in pending], [first.id, second.id])
+        self.assertEqual(pending[0]['content'], '较早')
+        self.assertEqual(pending[0]['sender_id'], self.peer.id)
+        self.assertEqual(pending[0]['receiver_id'], self.user.id)

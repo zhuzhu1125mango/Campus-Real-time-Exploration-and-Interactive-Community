@@ -57,3 +57,37 @@ groups:
         annotations:
           summary: "没有在线的 Celery Worker"
           description: "异步任务（通知、积分、搜索索引）将无法执行。"
+
+  - name: campus-websocket
+    rules:
+      - alert: WebSocketMetricsMissing
+        # 抓取目标在线但拿不到 WS 指标，通常是 metrics 接口或缓存异常
+        expr: absent(campus_ws_active_connections{job="django-ws-metrics"})
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "WebSocket 指标缺失"
+          description: "Prometheus 已连续 5 分钟抓不到 campus_ws_* 指标，请检查 /api/chat/metrics/ 与 Redis 缓存。"
+
+      - alert: WebSocketNoActiveConnections
+        # 业务时段（本地 08:00-23:00，Prometheus hour() 为 UTC，即 00:00-15:00）无任何连接
+        expr: sum(campus_ws_active_connections) == 0 and (hour() >= 0 and hour() < 15)
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "WebSocket 活跃连接为 0"
+          description: "业务时段内连续 30 分钟没有任何 WS 连接，请检查 daphne 与 nginx 转发。"
+
+      - alert: WebSocketAuthFailureRateHigh
+        # 认证失败数 / 总连接尝试数 超过 20%，可能存在过期 token 或恶意连接
+        expr: |
+          rate(campus_ws_auth_failures_total[10m])
+            / (rate(campus_ws_connections_total[10m]) + rate(campus_ws_auth_failures_total[10m]) + 0.001) > 0.2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "WebSocket 认证失败率过高"
+          description: "近 10 分钟认证失败率 {{ $value | humanizePercentage }}，请检查 JWT 配置与客户端 token 过期策略。"

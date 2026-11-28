@@ -195,7 +195,30 @@ docker compose exec -T mysql mysqldump \
 - 生产 `DEBUG=False` 才能使用 Redis Channel Layer；
   开发环境的 InMemory 层不支持多进程
 
-### 7.3 常见错误码
+### 7.3 指标与离线补推
+
+WebSocket 消费者将运行指标写入 Django 缓存（生产为 Redis，多副本共享），
+由 django-http 以 Prometheus 文本格式暴露：
+
+```bash
+curl http://localhost:8000/api/chat/metrics/
+```
+
+指标前缀为 `campus_ws_`：`connections_total`、`disconnections_total`、
+`active_connections`、`messages_total`、`private_messages_total`、
+`auth_failures_total`。Prometheus 通过 `django-ws-metrics` job 抓取；
+公网入口 nginx 对 `/api/chat/metrics/` 直接返回 404，避免指标外泄。
+
+用户重新连接时服务端会补推离线期间的数据：
+
+| 事件 | 连接 | 内容 |
+|---|---|---|
+| `offline_replay` | `/ws/chat/public/` | 未读通知数、未读私信数，以及按发送者聚合的会话摘要 |
+| `offline_messages` | `/ws/chat/private/<user_id>/` | 该联系人最多 50 条未读私信（按时间正序） |
+
+补推不会自动标记已读，客户端按消息 `id` 去重合并，避免多端状态冲突。
+
+### 7.4 常见错误码
 
 | 关闭码 | 含义 |
 |---|---|
@@ -280,6 +303,9 @@ FLUSH PRIVILEGES;
 | `RedisMemoryHigh` | 内存使用率 > 85% |
 | `ElasticsearchClusterRed` | 集群状态 red |
 | `CeleryNoWorkersOnline` | 无在线 Worker |
+| `WebSocketMetricsMissing` | 5 分钟抓不到 `campus_ws_*` 指标 |
+| `WebSocketNoActiveConnections` | 业务时段内活跃连接为 0 持续 30 分钟 |
+| `WebSocketAuthFailureRateHigh` | 认证失败率 > 20% 持续 10 分钟 |
 
 Grafana 已预置 Prometheus 数据源，可直接导入社区面板：
 MySQL `7362`、Redis `763`、Elasticsearch `12436`、Celery `12364`。
