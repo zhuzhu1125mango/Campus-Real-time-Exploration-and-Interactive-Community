@@ -19,6 +19,7 @@
 | 日常运维、排障 | [运维手册](guides/operations.md)、[故障排查](guides/troubleshooting.md) |
 | 小程序开发与对齐 | [小程序指南](guides/mini-program.md) |
 | 理解系统设计 | [架构总览](architecture/overview.md) |
+| 查看登录、通知、支付、审核等流程时序 | [关键流程时序图](architecture/flows.md) |
 | 查接口、字段、WebSocket 协议 | [参考文档](reference/api/README.md) |
 | 提交代码、了解安全要求 | [贡献指南](project/contributing.md)、[安全说明](project/security.md) |
 | 了解本次重构的范围与影响 | [重构变更摘要](project/refactor-summary-2026-11-13.md) |
@@ -43,6 +44,7 @@ docs/
 │   ├── backend.md                  # 后端分层、认证、权限
 │   ├── frontend.md                 # H5 架构
 │   ├── realtime.md                 # WebSocket / Channels
+│   ├── flows.md                    # 关键流程时序图
 │   └── async-search-cache.md       # Celery、Elasticsearch、缓存
 ├── reference/                      # 参考：准确、可查的事实
 │   ├── api/                        # REST API 分模块文档

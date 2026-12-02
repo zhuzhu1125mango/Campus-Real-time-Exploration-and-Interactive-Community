@@ -91,7 +91,7 @@
 - [x] API 分模块文档
 - [x] 数据模型与 WebSocket 协议
 - [x] 部署、运维、排障
-- [ ] 为关键流程补充时序图
+- [x] 为关键流程补充时序图（[flows.md](../architecture/flows.md)）
 - [ ] 为管理后台补充操作手册
 - [ ] 增加英文版 README（可选）
 

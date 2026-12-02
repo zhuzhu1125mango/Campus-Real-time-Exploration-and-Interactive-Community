@@ -50,6 +50,9 @@
 
 ## 3. 关键请求流程
 
+登录、WebSocket 连接与离线补推、私信、通知、支付、内容审核等完整时序见
+[关键流程时序图](flows.md)，本节仅保留概览。
+
 ### 3.1 普通 HTTP 请求
 
 ```text
@@ -164,5 +167,6 @@ GET /api/search/?q=...
 - [后端架构](backend.md)
 - [前端架构](frontend.md)
 - [实时通信](realtime.md)
+- [关键流程时序图](flows.md)
 - [异步、搜索与缓存](async-search-cache.md)
 - [数据模型](../reference/data-model.md)
