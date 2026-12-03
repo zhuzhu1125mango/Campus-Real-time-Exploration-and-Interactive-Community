@@ -17,6 +17,7 @@
 | 运行测试、补充测试 | [测试指南](guides/testing.md) |
 | 部署到测试/生产环境 | [部署指南](guides/deployment.md) |
 | 日常运维、排障 | [运维手册](guides/operations.md)、[故障排查](guides/troubleshooting.md) |
+| 使用 Django Admin 管理内容、课程与用户 | [管理后台操作手册](guides/admin.md) |
 | 小程序开发与对齐 | [小程序指南](guides/mini-program.md) |
 | 理解系统设计 | [架构总览](architecture/overview.md) |
 | 查看登录、通知、支付、审核等流程时序 | [关键流程时序图](architecture/flows.md) |
@@ -38,6 +39,7 @@ docs/
 │   ├── testing.md                  # 测试策略与命令
 │   ├── deployment.md               # 开发/生产部署
 │   ├── operations.md               # 运维手册
+│   ├── admin.md                    # 管理后台操作手册
 │   └── troubleshooting.md          # 常见故障排查
 ├── architecture/                   # 解释：系统为什么这样设计
 │   ├── overview.md                 # 系统上下文与关键流程
