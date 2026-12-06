@@ -25,7 +25,8 @@
 | `backend/notifications/tests.py` | 通知创建与 WS 推送 | 已覆盖 |
 | `backend/schools/tests/` | 学校、推荐、活动、统计 | 已覆盖 |
 | `backend/tests/test_points_notifications.py` | 积分规则与异步任务 | 已覆盖 |
-| `activities/content/favorites/friendships/private_messages` | — | 测试文件为空，待补充 |
+| `activities`/`content`/`favorites`/`friendships`/`private_messages` | 可见性、状态机、收藏、好友、私信 | 已覆盖 |
+| 小程序 | 手动 | [关键页面回归清单](mini-program.md#5-关键页面回归清单) |
 
 ## 2. 运行后端测试
 
@@ -215,13 +216,9 @@ SMOKE_TEST_BASE_URL=http://localhost:8000/api uv run python tests/integration/te
 
 ## 7. 覆盖率缺口
 
-当前优先补充：
-
-- `private_messages`：会话列表、已读、越权访问
-- `friendships`：好友请求状态流转、重复请求
-- `favorites`：多态收藏、重复收藏
-- `activities`：动态可见性、点赞幂等
-- `content`：草稿/提交/审核/驳回状态机
+以下模块的测试已补齐（2026-11）：`private_messages`、`friendships`、`favorites`、`activities`、`content`。
+当前主要缺口是缺少小程序的自动化 UI 用例，回归依赖
+[关键页面回归清单](mini-program.md#5-关键页面回归清单)。
 
 ## 8. 常见测试问题
 
