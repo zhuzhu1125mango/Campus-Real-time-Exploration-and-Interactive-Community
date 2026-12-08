@@ -30,6 +30,8 @@ test_websocket.html
 # Sensitive / local environment
 .env
 .env.*
+# 示例文件不含真实凭据，允许提交
+!.env.example
 
 # Python virtual environments
 .venv/
